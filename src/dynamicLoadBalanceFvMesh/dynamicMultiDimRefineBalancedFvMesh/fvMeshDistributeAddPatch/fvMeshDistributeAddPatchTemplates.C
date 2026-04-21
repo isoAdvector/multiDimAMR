@@ -154,22 +154,21 @@ void Foam::fvMeshDistributeAddPatch::saveInternalFields
 {
     typedef GeometricField<T, fvsPatchField, surfaceMesh> fldType;
 
-    HashTable<const fldType*> flds
+    const UPtrList<const fldType> fields
     (
-        static_cast<const fvMesh&>(mesh_).objectRegistry::lookupClass<fldType>()
+        mesh_.objectRegistry::csorted<fldType>()
     );
 
-    iflds.setSize(flds.size());
+    iflds.resize_null(fields.size());
 
-    label i = 0;
-
-    forAllConstIter(typename HashTable<const fldType*>, flds, iter)
+    forAll(fields, fieldi)
     {
-        const fldType& fld = *iter();
-
-        iflds.set(i, fld.primitiveField().clone());
-
-        i++;
+        // Bypass DynamicField level, save as Field
+        iflds.set
+        (
+            fieldi,
+            static_cast<const Field<T>&>(fields[fieldi]).clone()
+        );
     }
 }
 
@@ -187,9 +186,12 @@ void Foam::fvMeshDistributeAddPatch::mapExposedFaces
 
     typedef GeometricField<T, fvsPatchField, surfaceMesh> fldType;
 
-    HashTable<fldType*> flds
+    // Use sorted() to match the order used in saveInternalFields (csorted).
+    // In v2512, lookupClass returns a HashTable (hash order) while csorted
+    // returns alphabetical order — mismatching them swaps field values.
+    UPtrList<fldType> flds
     (
-        mesh_.objectRegistry::lookupClass<fldType>()
+        mesh_.objectRegistry::sorted<fldType>()
     );
 
     if (flds.size() != oldFlds.size())
@@ -202,9 +204,9 @@ void Foam::fvMeshDistributeAddPatch::mapExposedFaces
 
     label fieldI = 0;
 
-    forAllIter(typename HashTable<fldType*>, flds, iter)
+    forAll(flds, fieldi)
     {
-        fldType& fld = *iter();
+        fldType& fld = flds[fieldi];
         const bool oriented = fld.oriented()();
 
         typename fldType::Boundary& bfld = fld.boundaryFieldRef();

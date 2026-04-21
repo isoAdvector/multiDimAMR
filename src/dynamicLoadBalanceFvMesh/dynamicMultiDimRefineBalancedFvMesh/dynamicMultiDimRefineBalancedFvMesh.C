@@ -28,6 +28,7 @@ License
 #include "addToRunTimeSelectionTable.H"
 #include "surfaceInterpolate.H"
 #include "volFields.H"
+#include "mappedPatchBase.H"
 #include "polyTopoChange.H"
 #include "surfaceFields.H"
 #include "syncTools.H"
@@ -261,6 +262,37 @@ bool Foam::dynamicMultiDimRefineBalancedFvMesh::update()
 
                 Info << "Successfully distributed mesh" << endl;
 
+                // Invalidate the mapDistribute cache of any
+                // mappedPatchBase-derived patches in OTHER regions that
+                // sample from this mesh.  Redistribution changes the
+                // processor layout so the cached map is stale.
+                {
+                    const HashTable<const fvMesh*> meshes =
+                        time().lookupClass<fvMesh>();
+
+                    forAllConstIter(HashTable<const fvMesh*>, meshes, mIter)
+                    {
+                        const fvMesh& otherMesh = *mIter();
+                        if (&otherMesh == this) continue;
+
+                        forAll(otherMesh.boundaryMesh(), patchi)
+                        {
+                            const polyPatch& pp =
+                                otherMesh.boundaryMesh()[patchi];
+                            if (isA<mappedPatchBase>(pp))
+                            {
+                                const mappedPatchBase& mpp =
+                                    refCast<const mappedPatchBase>(pp);
+                                if (mpp.sampleRegion() == this->name())
+                                {
+                                    const_cast<mappedPatchBase&>(mpp)
+                                        .clearOut();
+                                }
+                            }
+                        }
+                    }
+                }
+
                 scalarList procLoadNew (Pstream::nProcs(), 0.0);
                 procLoadNew[Pstream::myProcNo()] = this->nCells();
 
@@ -291,6 +323,41 @@ bool Foam::dynamicMultiDimRefineBalancedFvMesh::update()
 void Foam::dynamicMultiDimRefineBalancedFvMesh::mapFields(const mapPolyMesh& mpm)
 {
     dynamicFvMesh::mapFields(mpm);
+
+    // Invalidate the mapDistribute cache of any mappedPatchBase-derived patches
+    // in OTHER regions that sample from this mesh.  Both refinement/unrefinement
+    // and load-balancing redistribution change face numbering, so the cached map
+    // is stale.  Clearing it here (called via updateMesh() from refine/unrefine
+    // and from fvMeshDistributeAddPatch::distribute()) forces a rebuild on the
+    // next evaluate().  Note: dynamicMultiDimRefineBalancedFvMesh::mapFields()
+    // overrides the parent class via virtual dispatch and so the clearOut in
+    // dynamicMultiDimRefineFvMesh::mapFields() is never reached here.
+    {
+        const HashTable<const fvMesh*> meshes =
+            time().lookupClass<fvMesh>();
+
+        forAllConstIter(HashTable<const fvMesh*>, meshes, mIter)
+        {
+            const fvMesh& otherMesh = *mIter();
+            if (&otherMesh == this) continue;
+
+            forAll(otherMesh.boundaryMesh(), patchi)
+            {
+                const polyPatch& pp =
+                    otherMesh.boundaryMesh()[patchi];
+                if (isA<mappedPatchBase>(pp))
+                {
+                    const mappedPatchBase& mpp =
+                        refCast<const mappedPatchBase>(pp);
+                    if (mpp.sampleRegion() == this->name())
+                    {
+                        const_cast<mappedPatchBase&>(mpp)
+                            .clearOut();
+                    }
+                }
+            }
+        }
+    }
 }
 
 

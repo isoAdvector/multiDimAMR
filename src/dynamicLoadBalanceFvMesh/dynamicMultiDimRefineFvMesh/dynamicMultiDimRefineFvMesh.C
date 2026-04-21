@@ -37,6 +37,7 @@ License
 
 #include "fvc.H"
 #include "DynamicList.H"
+#include "mappedPatchBase.H"
 
 // * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
 
@@ -379,6 +380,35 @@ void Foam::dynamicMultiDimRefineFvMesh::mapFields(const mapPolyMesh& mpm)
         mapNewInternalFaces<sphericalTensor>(faceMap);
         mapNewInternalFaces<symmTensor>(faceMap);
         mapNewInternalFaces<tensor>(faceMap);
+    }
+
+    // Invalidate the mapDistribute cache of any mappedPatchBase-derived patches
+    // in OTHER regions that sample from this mesh.  Refinement/unrefinement
+    // changes boundary face numbering, so the cached map is stale.  Clearing
+    // it here forces a rebuild on the next evaluate().
+    {
+        const HashTable<const fvMesh*> meshes =
+            time().lookupClass<fvMesh>();
+
+        forAllConstIter(HashTable<const fvMesh*>, meshes, mIter)
+        {
+            const fvMesh& otherMesh = *mIter();
+            if (&otherMesh == this) continue;
+
+            forAll(otherMesh.boundaryMesh(), patchi)
+            {
+                const polyPatch& pp = otherMesh.boundaryMesh()[patchi];
+                if (isA<mappedPatchBase>(pp))
+                {
+                    const mappedPatchBase& mpp =
+                        refCast<const mappedPatchBase>(pp);
+                    if (mpp.sampleRegion() == this->name())
+                    {
+                        const_cast<mappedPatchBase&>(mpp).clearOut();
+                    }
+                }
+            }
+        }
     }
 }
 

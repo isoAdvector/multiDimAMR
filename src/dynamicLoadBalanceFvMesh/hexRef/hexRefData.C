@@ -281,7 +281,8 @@ void Foam::hexRef8Data::sync(const IOobject& io)
     {
         // Get master length
         scalar masterLen = level0EdgePtr_().value();
-        Pstream::scatter(masterLen);
+//        Pstream::scatter(masterLen);
+        Pstream::broadcast(masterLen);
         if (!level0EdgePtr_.valid())
         {
             IOobject rio(io);

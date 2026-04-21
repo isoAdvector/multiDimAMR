@@ -24,7 +24,7 @@ License
 \*---------------------------------------------------------------------------*/
 
 #include "fvMeshDistributeAddPatch.H"
-#include "PstreamCombineReduceOps.H"
+//#include "PstreamCombineReduceOps.H"
 #include "fvMeshAdder.H"
 #include "faceCoupleInfo.H"
 #include "processorFvPatchField.H"
@@ -202,7 +202,7 @@ void Foam::fvMeshDistributeAddPatch::checkEqualWordList
     List<wordList> allNames(Pstream::nProcs());
     allNames[Pstream::myProcNo()] = lst;
     Pstream::gatherList(allNames);
-    Pstream::scatterList(allNames);
+    Pstream::broadcast(allNames);
 
     for (label proci = 1; proci < Pstream::nProcs(); proci++)
     {
@@ -224,7 +224,7 @@ Foam::wordList Foam::fvMeshDistributeAddPatch::mergeWordList(const wordList& pro
     List<wordList> allNames(Pstream::nProcs());
     allNames[Pstream::myProcNo()] = procNames;
     Pstream::gatherList(allNames);
-    Pstream::scatterList(allNames);
+    Pstream::broadcast(allNames);
 
     wordHashSet mergedNames;
     forAll(allNames, proci)
@@ -1479,7 +1479,7 @@ void Foam::fvMeshDistributeAddPatch::sendMesh
     // Send
     toDomain
         << mesh.points()
-        << CompactListList<label, face>(mesh.faces())
+        << CompactListList<label>::pack<face>(mesh.faces())
         << mesh.faceOwner()
         << mesh.faceNeighbour()
         << mesh.boundaryMesh()
@@ -1521,7 +1521,7 @@ Foam::autoPtr<Foam::fvMesh> Foam::fvMeshDistributeAddPatch::receiveMesh
 )
 {
     pointField domainPoints(fromNbr);
-    faceList domainFaces = CompactListList<label, face>(fromNbr)();
+    faceList domainFaces = CompactListList<label>(fromNbr).unpack<face>();
     labelList domainAllOwner(fromNbr);
     labelList domainAllNeighbour(fromNbr);
     PtrList<entry> patchEntries(fromNbr);
@@ -1938,7 +1938,7 @@ Foam::autoPtr<Foam::mapDistributePolyMesh> Foam::fvMeshDistributeAddPatch::distr
     labelListList nSendCells(Pstream::nProcs());
     nSendCells[Pstream::myProcNo()] = countCells(distribution);
     Pstream::gatherList(nSendCells);
-    Pstream::scatterList(nSendCells);
+    Pstream::broadcast(nSendCells);
 
 
     // Allocate buffers
