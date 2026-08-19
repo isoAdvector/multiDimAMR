@@ -78,7 +78,7 @@ void Foam::fvMeshDistributeAddPatch::saveBoundaryFields
     {
         const fldType& fld = *iter();
 
-        bflds.set(i, fld.boundaryField().clone().ptr());
+        bflds.set(i, fld.boundaryField().clone(fld.internalField()).ptr());
 
         i++;
     }
