@@ -40,13 +40,21 @@ void Foam::dynamicMultiDimRefineFvMesh::mapNewInternalFaces
     Field<T> tsFld(this->nFaces(), pTraits<T>::zero);
     SubField<T>(tsFld, this->nInternalFaces()) = sFld.internalField();
 
+    // Faces that actually carry a value. Constraint patches such as 'empty'
+    // have a zero-sized fvPatchField while their polyPatch still has faces,
+    // so those slots of tsFld stay zero and must not enter the hull average.
+    bitSet hasValue(this->nFaces());
+    hasValue.set(labelRange(0, this->nInternalFaces()));
+
     const typename GeoField::Boundary& bFld = sFld.boundaryField();
     forAll(bFld, patchi)
     {
         label facei = this->boundaryMesh()[patchi].start();
         for (const T& val : bFld[patchi])
         {
-            tsFld[facei++] = val;
+            tsFld[facei] = val;
+            hasValue.set(facei);
+            ++facei;
         }
     }
 
@@ -70,7 +78,7 @@ void Foam::dynamicMultiDimRefineFvMesh::mapNewInternalFaces
             const cell& ownFaces = cells[owner[facei]];
             for (auto ownFacei : ownFaces)
             {
-                if (faceMap[ownFacei] != -1)
+                if (faceMap[ownFacei] != -1 && hasValue.test(ownFacei))
                 {
                     tmpValue += tsFld[ownFacei];
                     counter++;
@@ -80,7 +88,7 @@ void Foam::dynamicMultiDimRefineFvMesh::mapNewInternalFaces
             const cell& neiFaces = cells[neighbour[facei]];
             for (auto neiFacei : neiFaces)
             {
-                if (faceMap[neiFacei] != -1)
+                if (faceMap[neiFacei] != -1 && hasValue.test(neiFacei))
                 {
                     tmpValue += tsFld[neiFacei];
                     counter++;
